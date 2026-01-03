@@ -1,6 +1,8 @@
 import express, { Request, Response } from "express";
 import { redisClient, connectRedis } from "./redis";
 import { cassandraClient, connectCassandra } from "./cassandra";
+import { connectZooKeeper } from "./zookeeper";
+import { allocateIdRange } from "./idRange";
 import { encodeBase62 } from "./base62";
 
 const app = express();
@@ -9,7 +11,8 @@ app.use(express.json());
 const PORT = 3000;
 const BASE_URL = "http://localhost:3000";
 
-let counter = 1_000_000;
+let currentId = 0;
+let maxId = 0;
 
 app.post("/api/v1/shorten", async (req: Request, res: Response) => {
     const longUrl = req.body?.longUrl;
@@ -24,8 +27,12 @@ app.post("/api/v1/shorten", async (req: Request, res: Response) => {
         return res.status(400).json({ error: "Invalid URL" });
     }
 
-    counter += 1;
-    const shortCode = encodeBase62(counter);
+    if (currentId > maxId) {
+        return res.status(503).json({ error: "ID range exhausted" });
+    }
+
+    const shortCode = encodeBase62(currentId);
+    currentId += 1;
 
     await cassandraClient.execute(
         `INSERT INTO url_mapping (short_code, long_url, created_at)
@@ -75,6 +82,13 @@ app.get("/:shortCode", async (req, res) => {
 async function startServer() {
     await connectRedis();
     await connectCassandra();
+    await connectZooKeeper();
+
+    const range = await allocateIdRange();
+    currentId = range.start;
+    maxId = range.end;
+
+    console.log(`Allocated ID range: ${currentId} → ${maxId}`);
 
     app.listen(PORT, () => {
         console.log(`Server running on ${BASE_URL}`);
