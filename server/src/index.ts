@@ -1,4 +1,5 @@
 import express, { Request, Response } from "express";
+import "dotenv/config";
 import { redisClient, connectRedis } from "./redis";
 import { cassandraClient, connectCassandra } from "./cassandra";
 import { connectZooKeeper } from "./zookeeper";
@@ -8,8 +9,8 @@ import { encodeBase62 } from "./base62";
 const app = express();
 app.use(express.json());
 
-const PORT = 3000;
-const BASE_URL = "http://localhost:3000";
+const PORT = Number(process.env.PORT || 3000);
+const BASE_URL = process.env.BASE_URL!;
 
 let currentId = 0;
 let maxId = 0;

@@ -2,7 +2,7 @@ import { zkClient } from "./zookeeper";
 const zookeeper = require("node-zookeeper-client");
 
 const BASE_PATH = "/url-shortener/ranges";
-const RANGE_SIZE = 1_000_000;
+const RANGE_SIZE = Number(process.env.ID_RANGE_SIZE || 1_000_000);
 
 export async function allocateIdRange(): Promise<{
   start: number;
