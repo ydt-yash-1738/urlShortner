@@ -1,7 +1,7 @@
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const zookeeper = require("node-zookeeper-client");
 
-const ZK_ADDRESS = "localhost:2181";
+const ZK_ADDRESS = "zookeeper:2181";
 const BASE_PATH = "/url-shortener/ranges";
 const RANGE_SIZE = 1_000_000;
 
