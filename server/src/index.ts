@@ -1,5 +1,6 @@
 import express, { Request, Response } from "express";
 import { redisClient, connectRedis } from "./redis";
+import { cassandraClient, connectCassandra } from "./cassandra";
 import { encodeBase62 } from "./base62";
 
 const app = express();
@@ -26,6 +27,13 @@ app.post("/api/v1/shorten", async (req: Request, res: Response) => {
     counter += 1;
     const shortCode = encodeBase62(counter);
 
+    await cassandraClient.execute(
+        `INSERT INTO url_mapping (short_code, long_url, created_at)
+         VALUES (?, ?, ?)`,
+        [shortCode, longUrl, new Date()],
+        { prepare: true }
+    );
+
     await redisClient.set(shortCode, longUrl);
 
     return res.status(201).json({
@@ -39,10 +47,26 @@ app.post("/api/v1/shorten", async (req: Request, res: Response) => {
 app.get("/:shortCode", async (req, res) => {
     const { shortCode } = req.params;
 
-    const longUrl = await redisClient.get(shortCode);
+    let longUrl: string | null = await redisClient.get(shortCode);
 
     if (!longUrl) {
-        return res.status(404).json({ error: "Short URL not found" });
+        const result = await cassandraClient.execute(
+            `SELECT long_url FROM url_mapping WHERE short_code = ?`,
+            [shortCode],
+            { prepare: true }
+        );
+
+        if (result.rowLength === 0) {
+            return res.status(404).json({ error: "Short URL not found" });
+        }
+
+        longUrl = result.rows[0].long_url as string;
+
+        await redisClient.set(shortCode, longUrl);
+    }
+
+    if (!longUrl) {
+        return res.status(500).json({ error: "Unexpected null URL" });
     }
 
     return res.redirect(301, longUrl);
@@ -50,6 +74,7 @@ app.get("/:shortCode", async (req, res) => {
 
 async function startServer() {
     await connectRedis();
+    await connectCassandra();
 
     app.listen(PORT, () => {
         console.log(`Server running on ${BASE_URL}`);
